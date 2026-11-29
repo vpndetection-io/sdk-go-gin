@@ -379,6 +379,54 @@ func TestAConditionOnTheASsTypeIsReportedMissingAndNeverMatchedWithoutAKey(t *te
 	}
 }
 
+// A free key's answer past its organization's full answers for the day carries
+// no is_vpn, and it reads false there: a condition on it never matches, and is
+// reported as a plan gap, said once as a warning and as a 500 under
+// OnMissingField error, while the handler still gets the answer. Served, the
+// same condition blocks.
+func TestAConditionOnIsVpnIsReportedMissingAndNeverMatchedPastTheDaysFullAnswers(t *testing.T) {
+	const basics = `"is_relay":false,"is_tor":false,"trial_expired":true`
+	condition := middleware.Conditions{{"is_vpn": true}}
+
+	spent := newAPI(t, basics)
+	warnings := &recorder{}
+	call := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
+		Client:         spent.client(t),
+		IPSelector:     fixedIP,
+		BlockCondition: condition,
+		Logger:         slog.New(warnings),
+	}})
+	for range 2 {
+		status, out := call(nil)
+		if status != http.StatusOK || !out.Attached || out.IsVpn {
+			t.Errorf("status = %d, attached = %v, IsVpn = %v, want 200 with the answer attached and no VPN read",
+				status, out.Attached, out.IsVpn)
+		}
+	}
+	if got := warnings.seen(); len(got) != 1 || !strings.Contains(got[0], "is_vpn") {
+		t.Errorf("warned %q, want one warning naming is_vpn", got)
+	}
+
+	failing := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
+		Client:         newAPI(t, basics).client(t),
+		IPSelector:     fixedIP,
+		BlockCondition: condition,
+		OnMissingField: middleware.MissingFieldError,
+	}})
+	if status, _ := failing(nil); status != http.StatusInternalServerError {
+		t.Errorf("status = %d, want 500 for a condition on a member the answer left out", status)
+	}
+
+	served := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
+		Client:         newAPI(t, `"is_vpn":true,`+basics).client(t),
+		IPSelector:     fixedIP,
+		BlockCondition: condition,
+	}})
+	if status, _ := served(nil); status != http.StatusForbidden {
+		t.Errorf("status = %d, want 403 for a VPN address", status)
+	}
+}
+
 func TestOnMissingFieldErrorBecomesA500(t *testing.T) {
 	free := newAPI(t, `"is_vpn":true`)
 	call := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
