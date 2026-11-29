@@ -1,4 +1,4 @@
-module github.com/vpndetection-io/sdk-go-gin/v2
+module github.com/vpndetection-io/sdk-go-gin/v3
 
 go 1.26.0
 

@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	vpndetectiongin "github.com/vpndetection-io/sdk-go-gin/v2"
+	vpndetectiongin "github.com/vpndetection-io/sdk-go-gin/v3"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 	"github.com/vpndetection-io/sdk-go/v6/middleware"
 )
