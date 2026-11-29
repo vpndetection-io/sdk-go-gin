@@ -17,7 +17,7 @@ go get github.com/vpndetection-io/sdk-go-gin/v2
 
 Requires Go 1.26 or newer.
 
-Lookups need no API key to try: the free plan answers each address's first lookups of the day without one, with VPN, Tor and relay detection. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup, among them the hosting, CDN and proxy flags, the provider behind each flag, `is_bot` (whether an automated client such as a search engine's crawler uses the address), `bot`, whose bot it is and whether its operator vouches for the address, and the AS's `type`: create a key in the [console](https://app.vpndetection.io).
+Lookups need no API key to try: the free plan answers each address's first lookups of the day without one, with VPN, Tor and relay detection. A free API key answers your organization's first lookups each day with every field; past them, and for a paid key past its quota or overage cap, an answer has only the basics and the lookup fails with `quota_exceeded` (below). The Data plan answers every field on every lookup, among them the hosting, CDN and proxy flags, the provider behind each flag, `is_bot` (whether an automated client such as a search engine's crawler uses the address), `bot`, whose bot it is and whether its operator vouches for the address, and the AS's `type`: create a key in the [console](https://app.vpndetection.io).
 
 ```go
 package main
@@ -28,7 +28,8 @@ import (
 
     "github.com/gin-gonic/gin"
     vpndetectiongin "github.com/vpndetection-io/sdk-go-gin/v2"
-    "github.com/vpndetection-io/sdk-go/v5/middleware"
+    vpndetection "github.com/vpndetection-io/sdk-go/v6"
+    "github.com/vpndetection-io/sdk-go/v6/middleware"
 )
 
 func main() {
@@ -46,7 +47,7 @@ func main() {
 
     r.GET("/", func(c *gin.Context) {
         lookup := vpndetectiongin.FromContext(c)
-        if lookup.Result != nil && lookup.Result.IsVpn {
+        if lookup.Result != nil && vpndetection.BoolValue(lookup.Result.IsVpn) {
             c.String(http.StatusOK, "Hello, VPN user")
             return
         }
@@ -107,7 +108,7 @@ Options: middleware.Options[*gin.Context]{
 },
 ```
 
-The verdict needs every field, so a paid key or a free key's full answers for the day: a keyless client, or a free key past its organization's full answers for the day, is never answered one, lets no crawler through, and the middleware warns once. `AllowBots` reads the `bot` verdict, a paid plan's, so an app without a key gets no bot pass. With `AllowBots` on, a condition can refuse a crawler forging its agent: `middleware.Conditions{{"user_agent": middleware.BlockCondition{"verdict": "spoofed"}}}`. It is off by default; off, no agent is sent, and the cache holds one answer per address rather than one per address and agent. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true.
+The verdict needs every field, so a paid key or a free key's full answers for the day: a keyless client, or a free key past them (a capped lookup, which fails), is never answered one, lets no crawler through, and the middleware warns once. `AllowBots` reads the `bot` verdict, a paid plan's, so an app without a key gets no bot pass. With `AllowBots` on, a condition can refuse a crawler forging its agent: `middleware.Conditions{{"user_agent": middleware.BlockCondition{"verdict": "spoofed"}}}`. It is off by default; off, no agent is sent, and the cache holds one answer per address rather than one per address and agent. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true.
 
 Replace the refusal with `OnBlocked`:
 
@@ -162,6 +163,8 @@ if lookup.Err != nil {
 
 Set `FailClosed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
+**A capped answer is a failed lookup.** When your organization's lookups with every field are used, the API answers the basics with `cap_reached` true and the base library returns it as a `quota_exceeded` error. The request is let through with nothing attached but that error (`Lookup.Result` is nil, `Lookup.Err` is the error, and no `BlockCondition` is evaluated), `FailClosed` refuses it as any failed lookup, and the middleware logs it at error level, naming `quota_exceeded`, at most once a minute per middleware. A request that is not capped logs nothing.
+
 ## Cost and latency
 
 Answers are cached per middleware for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2500 ms by default and not retried: on a request path, failing open fast beats holding a visitor while we retry. Change either with `Timeout` and `Retries` in the options, not on a client: the middleware sets both on every lookup it makes. The cache is sized on a client you build yourself (`vpndetection.WithCache`) and pass as `Client`.
@@ -178,9 +181,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan's basics leave out `IsBot`, `IsHosting`, `IsCdn`, the four proxy flags and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the AS's `Type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is a nil pointer, which means "not in your plan" rather than "checked, and no"; `Asn.Type` and `IsVpn` keep their plain string and bool, so each reads empty or false where the answer left it out.
-
-`IsVpn` is absent from a free key's answer past its organization's full answers for the day, when `TrialExpired` is true, and a `false` then means "not in this answer", never "not a VPN".
+The free plan's basics leave out `IsBot`, `IsHosting`, `IsCdn`, the four proxy flags and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the AS's `Type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is a nil pointer, which means "not in your plan" rather than "checked, and no". `IsVpn` and `Asn.Type` are pointers too, and nil where the answer leaves them out, so the basics never read as "not a VPN".
 
 ```go
 vpndetection.BoolValue(lookup.Result.IsHosting)  // when you only want the flag

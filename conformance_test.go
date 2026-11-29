@@ -11,6 +11,7 @@ package vpndetectiongin_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -21,7 +22,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	vpndetectiongin "github.com/vpndetection-io/sdk-go-gin/v2"
-	"github.com/vpndetection-io/sdk-go/v5/middleware"
+	"github.com/vpndetection-io/sdk-go/v6/middleware"
 )
 
 // A slog handler that keeps the messages, which is how a warning gets asserted
@@ -29,6 +30,7 @@ import (
 type recorder struct {
 	mu       sync.Mutex
 	messages []string
+	levels   []slog.Level
 }
 
 func (r *recorder) Enabled(context.Context, slog.Level) bool { return true }
@@ -37,7 +39,21 @@ func (r *recorder) Handle(_ context.Context, record slog.Record) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.messages = append(r.messages, record.Message)
+	r.levels = append(r.levels, record.Level)
 	return nil
+}
+
+// The messages logged at level or above.
+func (r *recorder) seenAt(level slog.Level) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for i, message := range r.messages {
+		if r.levels[i] >= level {
+			out = append(out, message)
+		}
+	}
+	return out
 }
 
 func (r *recorder) WithAttrs([]slog.Attr) slog.Handler { return r }
@@ -52,6 +68,24 @@ func (r *recorder) seen() []string {
 
 type corpusData struct {
 	Middleware struct {
+		Capped struct {
+			Why       string          `json:"why"`
+			Body      json.RawMessage `json:"body"`
+			Condition json.RawMessage `json:"condition"`
+			Expect    struct {
+				FailOpen struct {
+					Passes   bool `json:"passes"`
+					Attached bool `json:"attached"`
+				} `json:"failOpen"`
+				FailClosed struct {
+					Passes bool `json:"passes"`
+				} `json:"failClosed"`
+				Log struct {
+					Level string `json:"level"`
+					Names string `json:"names"`
+				} `json:"log"`
+			} `json:"expect"`
+		} `json:"capped"`
 		Conditions []struct {
 			Name      string          `json:"name"`
 			Why       string          `json:"why"`
@@ -138,6 +172,93 @@ func TestCorpusConditions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A capped lookup is a failed one: the visitor passes with nothing attached but
+// the reason, unless FailClosed refuses it, no condition is evaluated, and the
+// middleware logs it at error level, naming quota_exceeded, once however many
+// requests are capped.
+func TestCorpusACappedLookupIsAFailedLookup(t *testing.T) {
+	c := corpus(t).Middleware.Capped
+	if c.Expect.Log.Level != "error" || c.Expect.Log.Names != "quota_exceeded" {
+		t.Fatalf("the corpus expects a %q log naming %q", c.Expect.Log.Level, c.Expect.Log.Names)
+	}
+	ip, body := splitBody(t, c.Body)
+	for _, failClosed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("failClosed %v", failClosed), func(t *testing.T) {
+			logs := &recorder{}
+			call := serve(t, vpndetectiongin.Options{
+				Options: middleware.Options[*gin.Context]{
+					Client:         newAPI(t, body).client(t),
+					IPSelector:     func(*gin.Context) string { return ip },
+					BlockCondition: toConditions(t, c.Condition),
+					FailClosed:     failClosed,
+					OnMissingField: middleware.MissingFieldError,
+					Logger:         slog.New(logs),
+				},
+			})
+			for range 3 {
+				status, out := call(nil)
+				want := http.StatusOK
+				if failClosed {
+					want = http.StatusForbidden
+				}
+				if status != want {
+					t.Fatalf("status = %d, want %d: a capped lookup is a failed one (%s)", status, want, c.Why)
+				}
+				if failClosed {
+					continue
+				}
+				if out.Answered != c.Expect.FailOpen.Attached || !strings.Contains(out.Err, "quota_exceeded") {
+					t.Errorf("the handler saw an answer = %v and the error %q, want none and quota_exceeded",
+						out.Answered, out.Err)
+				}
+			}
+			logged := logs.seenAt(slog.LevelError)
+			if len(logged) != 1 || !strings.Contains(logged[0], c.Expect.Log.Names) {
+				t.Errorf("logged %q at error level for 3 capped requests, want one naming %s", logged, c.Expect.Log.Names)
+			}
+			if got := logs.seen(); len(got) != 1 {
+				t.Errorf("logged %q, want only the error: no condition was evaluated", got)
+			}
+		})
+	}
+}
+
+// An answer that is not capped logs nothing at error level.
+func TestAnUncappedLookupLogsNoError(t *testing.T) {
+	logs := &recorder{}
+	call := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
+		Client:         newAPI(t, `"is_vpn":true,"cap_reached":false`).client(t),
+		IPSelector:     fixedIP,
+		BlockCondition: middleware.Conditions{{"is_vpn": true}},
+		Logger:         slog.New(logs),
+	}})
+	if status, _ := call(nil); status != http.StatusForbidden {
+		t.Errorf("status = %d, want 403: the answer is decided on", status)
+	}
+	if got := logs.seenAt(slog.LevelError); len(got) != 0 {
+		t.Errorf("logged %q at error level, want nothing", got)
+	}
+}
+
+// fakeAPI writes the address itself, so a fixture body is its other members.
+func splitBody(t *testing.T, raw json.RawMessage) (string, string) {
+	t.Helper()
+	var served map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &served); err != nil {
+		t.Fatalf("parsing the fixture body: %v", err)
+	}
+	var ip string
+	if err := json.Unmarshal(served["ip"], &ip); err != nil {
+		t.Fatalf("parsing the fixture address: %v", err)
+	}
+	delete(served, "ip")
+	rest, err := json.Marshal(served)
+	if err != nil {
+		t.Fatalf("re-marshalling the fixture body: %v", err)
+	}
+	return ip, strings.TrimSuffix(strings.TrimPrefix(string(rest), "{"), "}")
 }
 
 func TestCorpusRefusesAConditionThatConstrainsNothing(t *testing.T) {
