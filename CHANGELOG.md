@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.2 - 2026-12-04
+
+### Fixes
+
+- Read every X-Forwarded-For line as one list ([`e5d5609`](https://github.com/vpndetection-io/sdk-go-gin/commit/e5d56090a271f2476109fbf0318af3147eb2c93d))
+
 ## 3.0.1 - 2026-11-29
 
 ### Features
