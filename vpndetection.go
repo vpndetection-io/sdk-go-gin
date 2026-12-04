@@ -17,13 +17,15 @@ import (
 // would rather read it with c.Get than through FromContext.
 const ContextKey = "vpndetection"
 
-// Options configure the middleware. Everything is optional except that you
-// almost certainly want an APIKey: without one a lookup leaves out the hosting,
-// CDN and proxy flags.
+// Options configure the middleware. Everything is optional, but build it with
+// an APIKey: create a free one in the console at https://app.vpndetection.io. A
+// free key's lookups leave out the hosting, CDN and proxy flags, which the Data
+// plan answers.
 //
 // AllowBots sends each request's own User-Agent header with its lookup and
 // lets a crawler whose answer verifies it through, whatever BlockCondition
-// matches; a keyless client is never answered a verdict.
+// matches; only the Data plan's answer carries a verdict, so on any other key
+// nothing is let through.
 type Options struct {
 	middleware.Options[*gin.Context]
 
@@ -35,7 +37,7 @@ type Options struct {
 	// OnError answers a request the middleware could not evaluate at all,
 	// which means a misconfiguration rather than a failed lookup - a condition
 	// naming a member your plan does not serve, with OnMissingField set to
-	// error. Defaults to 500. A failed LOOKUP never reaches this, a capped one
+	// error. Defaults to 500. A failed LOOKUP never reaches this, a spent quota
 	// included: it lets the request through with the reason on the context.
 	OnError func(c *gin.Context, err error)
 }

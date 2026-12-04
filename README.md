@@ -17,7 +17,7 @@ go get github.com/vpndetection-io/sdk-go-gin/v3
 
 Requires Go 1.26 or newer.
 
-Lookups need no API key to try: the free plan answers each address's first lookups of the day without one, with VPN, Tor and relay detection. A free API key answers your organization's first lookups each day with every field; past them, and for a paid key past its quota or overage cap, an answer has only the basics and the lookup fails with `quota_exceeded` (below). The Data plan answers every field on every lookup, among them the hosting, CDN and proxy flags, the provider behind each flag, `is_bot` (whether an automated client such as a search engine's crawler uses the address), `bot`, whose bot it is and whether its operator vouches for the address, and the AS's `type`: create a key in the [console](https://app.vpndetection.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota, with `is_vpn` and Tor and relay detection among it. Past the quota, the lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). The Data plan answers every field, among them the hosting, CDN and proxy flags, the provider behind each flag, `is_bot` (whether an automated client such as a search engine's crawler uses the address), `bot`, whose bot it is and whether its operator vouches for the address, and the AS's `type`.
 
 ```go
 package main
@@ -87,7 +87,7 @@ middleware.Conditions{{"vpn": middleware.BlockCondition{
     "confidence": vpndetectiongin.AnyOf("high", "medium"),
 }}}
 
-// a bot, on a paid plan
+// a bot, on the Data plan
 middleware.Conditions{{"is_bot": true}}
 
 // a list is OR
@@ -108,7 +108,7 @@ Options: middleware.Options[*gin.Context]{
 },
 ```
 
-The verdict needs every field, so a paid key or a free key's full answers for the day: a keyless client, or a free key past them (a capped lookup, which fails), is never answered one, lets no crawler through, and the middleware warns once. `AllowBots` reads the `bot` verdict, a paid plan's, so an app without a key gets no bot pass. With `AllowBots` on, a condition can refuse a crawler forging its agent: `middleware.Conditions{{"user_agent": middleware.BlockCondition{"verdict": "spoofed"}}}`. It is off by default; off, no agent is sent, and the cache holds one answer per address rather than one per address and agent. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true.
+The verdict is the Data plan's: on any other key no crawler is let through, and the middleware warns once. With `AllowBots` on, a condition can refuse a crawler forging its agent: `middleware.Conditions{{"user_agent": middleware.BlockCondition{"verdict": "spoofed"}}}`. It is off by default; off, no agent is sent, and the cache holds one answer per address rather than one per address and agent. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true.
 
 Replace the refusal with `OnBlocked`:
 
@@ -163,7 +163,7 @@ if lookup.Err != nil {
 
 Set `FailClosed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A capped answer is a failed lookup.** When your organization's lookups with every field are used, the API answers the basics with `cap_reached` true and the base library returns it as a `quota_exceeded` error. The request is let through with nothing attached but that error (`Lookup.Result` is nil, `Lookup.Err` is the error, and no `BlockCondition` is evaluated), `FailClosed` refuses it as any failed lookup, and the middleware logs it at error level, naming `quota_exceeded`, at most once a minute per middleware. A request that is not capped logs nothing.
+**A spent quota is a failed lookup.** A key whose organization has spent its quota is refused by the API with a `429`, which the base library returns as a `quota_exceeded` error until the quota resets. The request is let through with nothing attached but that error (`Lookup.Result` is nil, `Lookup.Err` is the error, and no `BlockCondition` is evaluated), and `FailClosed` refuses it as any failed lookup. An answer whose `cap_reached` is true (none is today) fails the same way, and it alone is logged, at error level, naming `quota_exceeded`, at most once a minute per middleware.
 
 ## Cost and latency
 
@@ -181,7 +181,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan's basics leave out `IsBot`, `IsHosting`, `IsCdn`, the four proxy flags and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the AS's `Type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is a nil pointer, which means "not in your plan" rather than "checked, and no". `IsVpn` and `Asn.Type` are pointers too, and nil where the answer leaves them out, so the basics never read as "not a VPN".
+A free key's answer leaves out `IsBot`, `IsHosting`, `IsCdn`, the four proxy flags and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the AS's `Type`, and of the detail behind each flag it answers only Tor's and relay's. A field your plan does not include is a nil pointer, which means "not in your plan" rather than "checked, and no". `IsVpn` and `Asn.Type` are pointers too, and nil where the answer leaves them out, so an absent one never reads as "not a VPN".
 
 ```go
 vpndetection.BoolValue(lookup.Result.IsHosting)  // when you only want the flag
