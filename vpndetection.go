@@ -7,6 +7,7 @@ package vpndetectiongin
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
@@ -100,10 +101,17 @@ func FromContext(c *gin.Context) *middleware.Lookup {
 
 var selectors = middleware.BindSelectors(func(c *gin.Context) middleware.RequestView {
 	return middleware.RequestView{
-		Header:      c.GetHeader,
+		Header:      joinedHeader(c),
 		FrameworkIP: c.ClientIP,
 	}
 })
+
+// A header sent on several lines is one comma-separated list in order (RFC 9110
+// section 5.3), and c.GetHeader returns the first line alone: a visitor's own
+// X-Forwarded-For line would stand in front of the one a proxy added.
+func joinedHeader(c *gin.Context) func(string) string {
+	return func(name string) string { return strings.Join(c.Request.Header.Values(name), ", ") }
+}
 
 // DefaultIPSelector is gin's own c.ClientIP.
 //

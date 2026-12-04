@@ -497,6 +497,31 @@ func TestDepthCountsTrustedHopsFromTheRight(t *testing.T) {
 	}
 }
 
+// A proxy that adds a line of its own rather than appending to the visitor's
+// leaves two X-Forwarded-For lines, which are one list (RFC 9110 section 5.3):
+// the visitor's forged first line is not the trusted hop. gin's GetHeader
+// returns the first line alone, so through v3.0.1 the forgery was the address
+// looked up.
+func TestARepeatedXForwardedForReadsAsOneList(t *testing.T) {
+	api := newAPI(t, "")
+	mw := vpndetectiongin.Must(vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
+		Client:     api.client(t),
+		IPSelector: vpndetectiongin.XFFIPSelector(1),
+	}})
+	engine := gin.New()
+	engine.Use(mw)
+	engine.GET("/", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Add("X-Forwarded-For", "146.70.116.130")
+	request.Header.Add("X-Forwarded-For", publicIP)
+	engine.ServeHTTP(httptest.NewRecorder(), request)
+
+	if got := api.addresses(); len(got) != 1 || got[0] != publicIP {
+		t.Errorf("asked about %v, want [%s], the proxy's line", got, publicIP)
+	}
+}
+
 func TestTheDefaultSelectorIsGinsClientIP(t *testing.T) {
 	api := newAPI(t, "")
 	call := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
