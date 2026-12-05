@@ -66,26 +66,34 @@ func (r *recorder) seen() []string {
 	return slices.Clone(r.messages)
 }
 
+// A failed lookup the middleware logs as quota_exceeded: the capped answer, and
+// the spent quota's 429 that replaced it (Status and Headers are the latter's).
+type quotaCase struct {
+	Why       string            `json:"why"`
+	Status    int               `json:"status"`
+	Headers   map[string]string `json:"headers"`
+	Body      json.RawMessage   `json:"body"`
+	Condition json.RawMessage   `json:"condition"`
+	Expect    struct {
+		FailOpen struct {
+			Passes   bool `json:"passes"`
+			Attached bool `json:"attached"`
+		} `json:"failOpen"`
+		FailClosed struct {
+			Passes bool `json:"passes"`
+		} `json:"failClosed"`
+		Log struct {
+			Level            string `json:"level"`
+			Names            string `json:"names"`
+			AtMostPerSeconds int    `json:"atMostPerSeconds"`
+		} `json:"log"`
+	} `json:"expect"`
+}
+
 type corpusData struct {
 	Middleware struct {
-		Capped struct {
-			Why       string          `json:"why"`
-			Body      json.RawMessage `json:"body"`
-			Condition json.RawMessage `json:"condition"`
-			Expect    struct {
-				FailOpen struct {
-					Passes   bool `json:"passes"`
-					Attached bool `json:"attached"`
-				} `json:"failOpen"`
-				FailClosed struct {
-					Passes bool `json:"passes"`
-				} `json:"failClosed"`
-				Log struct {
-					Level string `json:"level"`
-					Names string `json:"names"`
-				} `json:"log"`
-			} `json:"expect"`
-		} `json:"capped"`
+		Capped     quotaCase `json:"capped"`
+		QuotaSpent quotaCase `json:"quotaSpent"`
 		Conditions []struct {
 			Name      string          `json:"name"`
 			Why       string          `json:"why"`
@@ -220,6 +228,96 @@ func TestCorpusACappedLookupIsAFailedLookup(t *testing.T) {
 			}
 			if got := logs.seen(); len(got) != 1 {
 				t.Errorf("logged %q, want only the error: no condition was evaluated", got)
+			}
+		})
+	}
+}
+
+// A spent quota is the capped lookup with no answer to carry: a 429
+// quota_exceeded with no Retry-After. It is the same failed lookup, so the
+// visitor passes with nothing attached but the reason, unless FailClosed refuses
+// it, and it is logged the same: at error level, naming quota_exceeded, once
+// however many requests the spent quota refuses.
+func TestCorpusASpentQuotaIsAFailedLookupLoggedOnce(t *testing.T) {
+	c := corpus(t).Middleware.QuotaSpent
+	if c.Status != http.StatusTooManyRequests || len(c.Headers) != 0 || c.Expect.Log.Level != "error" ||
+		c.Expect.Log.Names != "quota_exceeded" || c.Expect.Log.AtMostPerSeconds != 60 {
+		t.Fatalf("the corpus carries %+v, want a bare 429 logged as an error naming quota_exceeded once a minute", c)
+	}
+	for _, failClosed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("failClosed %v", failClosed), func(t *testing.T) {
+			logs := &recorder{}
+			api := newAPI(t, "")
+			api.status, api.errorBody = c.Status, string(c.Body)
+			call := serve(t, vpndetectiongin.Options{
+				Options: middleware.Options[*gin.Context]{
+					Client:         api.client(t),
+					IPSelector:     fixedIP,
+					BlockCondition: toConditions(t, c.Condition),
+					FailClosed:     failClosed,
+					OnMissingField: middleware.MissingFieldError,
+					Logger:         slog.New(logs),
+				},
+			})
+			for range 3 {
+				status, out := call(nil)
+				want := http.StatusOK
+				if failClosed {
+					want = http.StatusForbidden
+				}
+				if status != want {
+					t.Fatalf("status = %d, want %d: a spent quota is a failed lookup (%s)", status, want, c.Why)
+				}
+				if failClosed {
+					continue
+				}
+				if out.Answered != c.Expect.FailOpen.Attached || !strings.Contains(out.Err, "quota_exceeded") {
+					t.Errorf("the handler saw an answer = %v and the error %q, want none and quota_exceeded",
+						out.Answered, out.Err)
+				}
+			}
+			if got := len(api.addresses()); got != 3 {
+				t.Errorf("the API was asked %d times, want 3: a refusal is not cached", got)
+			}
+			logged := logs.seenAt(slog.LevelError)
+			if len(logged) != 1 || !strings.Contains(logged[0], c.Expect.Log.Names) {
+				t.Errorf("logged %q at error level for 3 refused requests, want one naming %s", logged, c.Expect.Log.Names)
+			}
+			if got := logs.seen(); len(got) != 1 {
+				t.Errorf("logged %q, want only the error: no condition was evaluated", got)
+			}
+		})
+	}
+}
+
+// Only a quota_exceeded writes that line: a server error, a refused key and a
+// rate limit that asks for a wait fail open the same way and say nothing.
+func TestAFailedLookupThatIsNotAQuotaLogsNoError(t *testing.T) {
+	for name, fail := range map[string]func(api *fakeAPI){
+		"a server error": func(api *fakeAPI) { api.status = http.StatusInternalServerError },
+		"a refused key":  func(api *fakeAPI) { api.status = http.StatusUnauthorized },
+		"a rate limit": func(api *fakeAPI) {
+			api.status, api.retryAfter = http.StatusTooManyRequests, "30"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := &recorder{}
+			api := newAPI(t, "")
+			fail(api)
+			call := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
+				Client:         api.client(t),
+				IPSelector:     fixedIP,
+				BlockCondition: middleware.Conditions{{"is_vpn": true}},
+				Logger:         slog.New(logs),
+			}})
+			for range 3 {
+				status, out := call(nil)
+				if status != http.StatusOK || out.Answered || out.Err == "" {
+					t.Fatalf("status = %d, answered = %v, err = %q, want a failed lookup that passes", status, out.Answered, out.Err)
+				}
+			}
+			if got := logs.seenAt(slog.LevelError); len(got) != 0 {
+				t.Errorf("logged %q at error level, want nothing: it is not a quota_exceeded", got)
 			}
 		})
 	}
