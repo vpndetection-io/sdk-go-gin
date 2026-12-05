@@ -163,7 +163,7 @@ if lookup.Err != nil {
 
 Set `FailClosed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A spent quota is a failed lookup.** A key whose organization has spent its quota is refused by the API with a `429`, which the base library returns as a `quota_exceeded` error until the quota resets. The request is let through with nothing attached but that error (`Lookup.Result` is nil, `Lookup.Err` is the error, and no `BlockCondition` is evaluated), and `FailClosed` refuses it as any failed lookup. An answer whose `cap_reached` is true (none is today) fails the same way, and it alone is logged, at error level, naming `quota_exceeded`, at most once a minute per middleware.
+**A spent quota is a failed lookup.** A key whose organization has spent its quota is refused by the API with a `429`, which the base library returns as a `quota_exceeded` error until the quota resets. The request is let through with nothing attached but that error (`Lookup.Result` is nil, `Lookup.Err` is the error, and no `BlockCondition` is evaluated), and `FailClosed` refuses it as any failed lookup. Each `quota_exceeded` is logged, at error level, naming `quota_exceeded`, at most once a minute per middleware, so a site whose key ran out sees it. An answer whose `cap_reached` is true (none is today) fails the same way and shares that line.
 
 ## Cost and latency
 
@@ -181,7 +181,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-A free key's answer leaves out `IsBot`, `IsHosting`, `IsCdn`, the four proxy flags and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the AS's `Type`, and of the detail behind each flag it answers only Tor's and relay's. A field your plan does not include is a nil pointer, which means "not in your plan" rather than "checked, and no". `IsVpn` and `Asn.Type` are pointers too, and nil where the answer leaves them out, so an absent one never reads as "not a VPN".
+A free key's answer leaves out `IsBot`, `IsHosting`, `IsCdn`, the five proxy flags (`IsResproxy`, `IsDcproxy`, `IsMobproxy`, `IsIspproxy` and `IsPubproxy`) and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the AS's `Type`, and of the detail behind each flag it answers only Tor's and relay's. A field your plan does not include is a nil pointer, which means "not in your plan" rather than "checked, and no". `IsVpn` and `Asn.Type` are pointers too, and nil where the answer leaves them out, so an absent one never reads as "not a VPN".
 
 ```go
 vpndetection.BoolValue(lookup.Result.IsHosting)  // when you only want the flag
