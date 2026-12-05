@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.3 - 2026-12-05
+
+### Features
+
+- Require sdk-go v6.2.0: ISP proxies, and a spent quota logged once a minute ([`8e96dc2`](https://github.com/vpndetection-io/sdk-go-gin/commit/8e96dc2cce61e476e51cfa7d06ecadf83b312a25))
+
 ## 3.0.2 - 2026-12-04
 
 ### Fixes
