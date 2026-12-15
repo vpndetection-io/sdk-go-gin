@@ -17,7 +17,7 @@ go get github.com/vpndetection-io/sdk-go-gin/v3
 
 Requires Go 1.26 or newer.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota, with `is_vpn` and Tor and relay detection among it. Past the quota, the lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). The Data plan answers every field, among them the hosting, CDN and proxy flags, the provider behind each flag, `is_bot` (whether an automated client such as a search engine's crawler uses the address), `bot`, whose bot it is and whether its operator vouches for the address, and the AS's `type`.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota, with `is_vpn` and Tor and relay detection among it. Past the quota, the lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): among them the hosting, CDN and proxy flags, the provider behind each flag, `is_bot` (whether an automated client such as a search engine's crawler uses the address), `bot`, whose bot it is and whether its operator vouches for the address, and the AS's `type`. A field your plan does not answer is absent from the answer.
 
 ```go
 package main
@@ -87,7 +87,7 @@ middleware.Conditions{{"vpn": middleware.BlockCondition{
     "confidence": vpndetectiongin.AnyOf("high", "medium"),
 }}}
 
-// a bot, on the Data plan
+// a bot, on a plan that answers it
 middleware.Conditions{{"is_bot": true}}
 
 // a list is OR
@@ -108,7 +108,7 @@ Options: middleware.Options[*gin.Context]{
 },
 ```
 
-The verdict is the Data plan's: on any other key no crawler is let through, and the middleware warns once. With `AllowBots` on, a condition can refuse a crawler forging its agent: `middleware.Conditions{{"user_agent": middleware.BlockCondition{"verdict": "spoofed"}}}`. It is off by default; off, no agent is sent, and the cache holds one answer per address rather than one per address and agent. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true.
+Not every plan answers the verdict ([pricing](https://vpndetection.io/pricing)): on a key whose plan does not, no crawler is let through, and the middleware warns once. With `AllowBots` on, a condition can refuse a crawler forging its agent: `middleware.Conditions{{"user_agent": middleware.BlockCondition{"verdict": "spoofed"}}}`. It is off by default; off, no agent is sent, and the cache holds one answer per address rather than one per address and agent. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true.
 
 Replace the refusal with `OnBlocked`:
 

@@ -20,13 +20,13 @@ const ContextKey = "vpndetection"
 
 // Options configure the middleware. Everything is optional, but build it with
 // an APIKey: create a free one in the console at https://app.vpndetection.io. A
-// free key's lookups leave out the hosting, CDN and proxy flags, which the Data
-// plan answers.
+// free key's lookups leave out the hosting, CDN and proxy flags, which a plan
+// that includes them answers.
 //
 // AllowBots sends each request's own User-Agent header with its lookup and
 // lets a crawler whose answer verifies it through, whatever BlockCondition
-// matches; only the Data plan's answer carries a verdict, so on any other key
-// nothing is let through.
+// matches; only a plan that answers user_agent carries a verdict, so on any other
+// key nothing is let through.
 type Options struct {
 	middleware.Options[*gin.Context]
 
