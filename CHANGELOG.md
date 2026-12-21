@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.4 - 2026-12-21
+
+### Fixes
+
+- Require sdk-go v6.2.1: a NaN term is refused when built, and AllowBots sends the agents of 71 more crawlers ([`332a3df`](https://github.com/vpndetection-io/sdk-go-gin/commit/332a3df27c4f8a93f3d223ee01a33f8540aeeb12))
+- Require golang.org/x/net 0.64.0 and golang.org/x/crypto 0.60.0 ([`3aad16b`](https://github.com/vpndetection-io/sdk-go-gin/commit/3aad16bfaa0f38217b0239f638feb80e58e08cd8))
+
 ## 3.0.3 - 2026-12-05
 
 ### Features
