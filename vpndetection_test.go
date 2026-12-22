@@ -299,20 +299,39 @@ func TestOnBlockedReplacesTheRefusal(t *testing.T) {
 	}
 }
 
+// Skip claims a request and no other: the one it claims passes unlooked, and the
+// next, from the same public address, is classified and refused.
 func TestSkipLeavesTheRequestUntouched(t *testing.T) {
 	api := newAPI(t, "")
-	call := serve(t, vpndetectiongin.Options{Options: middleware.Options[*gin.Context]{
-		Client:         api.client(t),
-		IPSelector:     fixedIP,
-		BlockCondition: middleware.Conditions{{"is_vpn": true}},
-		Skip:           func(c *gin.Context) bool { return c.Request.URL.Path == "/" },
-	}})
-	status, out := call(nil)
+	call := serve(t, vpndetectiongin.Options{
+		Options: middleware.Options[*gin.Context]{
+			Client:         api.client(t),
+			IPSelector:     fixedIP,
+			BlockCondition: middleware.Conditions{{"is_vpn": true}},
+			Skip:           func(c *gin.Context) bool { return c.GetHeader("X-Health-Check") != "" },
+		},
+		// Answers with what is attached to the request it refuses.
+		OnBlocked: func(c *gin.Context, _ *middleware.Lookup) {
+			lookup := vpndetectiongin.FromContext(c)
+			c.AbortWithStatusJSON(http.StatusForbidden, answer{
+				Attached: true, IP: lookup.IP, IsVpn: vpndetection.BoolValue(lookup.Result.IsVpn),
+			})
+		},
+	})
+	status, out := call(map[string]string{"X-Health-Check": "1"})
 	if status != http.StatusOK || out.Attached {
 		t.Errorf("status = %d, attached = %v; skip should claim the request", status, out.Attached)
 	}
 	if got := api.addresses(); len(got) != 0 {
 		t.Errorf("asked about %v, want nothing", got)
+	}
+
+	status, out = call(nil)
+	if status != http.StatusForbidden || !out.Attached || !out.IsVpn || out.IP != publicIP {
+		t.Errorf("status = %d, answer = %+v; want the VPN answer for %s attached and refused", status, out, publicIP)
+	}
+	if got := api.addresses(); len(got) != 1 || got[0] != publicIP {
+		t.Errorf("asked about %v, want [%s]", got, publicIP)
 	}
 }
 
