@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.5 - 2026-12-22
+
+### Fixes
+
+- Require sdk-go v6.2.2: the private-address warning is logged once ([`102f44c`](https://github.com/vpndetection-io/sdk-go-gin/commit/102f44ce58776d36cd2d039ec041d528fb0dd6a6))
+
 ## 3.0.4 - 2026-12-21
 
 ### Fixes
