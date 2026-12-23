@@ -132,7 +132,7 @@ The fix is gin's own setting, naming the proxies actually in front of you:
 r.SetTrustedProxies([]string{"10.0.0.0/8"})  // or nil, if nothing is in front
 ```
 
-With no proxy in front, `SetTrustedProxies(nil)` makes `ClientIP` the socket peer. gin reads no `X-Forwarded-For` or `X-Real-IP` from a proxy that connects from an address with an IPv6 zone, whatever you trust, so behind one of those use `XFFIPSelector` or `HeaderIPSelector`, below.
+With no proxy in front, `SetTrustedProxies(nil)` makes `ClientIP` the socket peer. gin reads no `X-Forwarded-For` or `X-Real-IP` from a proxy that connects from an address with an IPv6 zone, whatever you trust: the default then answers the proxy's own private address, which passes every visitor, `FailClosed` or not. Behind one of those, use `XFFIPSelector` or `HeaderIPSelector`, below.
 
 For an edge that writes the address into its own header, name the header:
 
