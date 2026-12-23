@@ -685,8 +685,8 @@ func TestAListOfTermsIsAnyOfAndATermNoAnswerMatchesIsRefused(t *testing.T) {
 
 // The README's own setup, an APIKey and nothing else. Through sdk-go v5.5.0 New
 // refused it, and Must panicked, because the core passed the unset BaseURL on.
-// The README's app as written: its trusted proxies, and the middleware built from
-// an API key alone, so the client, the base URL and the transport are the SDK's
+// The README's app behind a load balancer, its middleware built from an API key and
+// one condition, so the client, the base URL and the transport are the SDK's
 // defaults. The default transport answers for the API's host alone, which is
 // why this test swaps a global and never runs in parallel.
 func TestTheREADMEsAppLooksUpTheVisitorWithOnlyAnAPIKey(t *testing.T) {
@@ -701,28 +701,31 @@ func TestTheREADMEsAppLooksUpTheVisitorWithOnlyAnAPIKey(t *testing.T) {
 			if err := engine.SetTrustedProxies([]string{"10.0.0.0/8"}); err != nil {
 				t.Fatalf("SetTrustedProxies: %v", err)
 			}
-			engine.Use(vpndetectiongin.Must(vpndetectiongin.Options{
-				Options: middleware.Options[*gin.Context]{APIKey: key},
-			}))
-			engine.GET("/", func(c *gin.Context) {
-				lookup := vpndetectiongin.FromContext(c)
-				if lookup.Result != nil && vpndetection.BoolValue(lookup.Result.IsVpn) {
-					c.String(http.StatusOK, "Hello, VPN user")
+			check := vpndetectiongin.Must(vpndetectiongin.Options{
+				Options: middleware.Options[*gin.Context]{
+					APIKey:         key,
+					BlockCondition: middleware.Conditions{{"is_tor": true}},
+				},
+			})
+			engine.POST("/codes", check, func(c *gin.Context) {
+				visitor := vpndetectiongin.FromContext(c)
+				if visitor != nil && visitor.Result != nil && vpndetection.BoolValue(visitor.Result.IsVpn) {
+					c.String(http.StatusForbidden, "captcha")
 					return
 				}
-				c.String(http.StatusOK, "Hello")
+				c.String(http.StatusOK, "sent")
 			})
 
 			// A proxy inside 10.0.0.0/8 names the visitor; a peer outside it
 			// cannot, so its forged header names nobody.
 			for peer, want := range map[string]string{"10.1.2.3:4567": publicIP, "45.83.91.9:4567": "45.83.91.9"} {
-				request := httptest.NewRequest(http.MethodGet, "/", nil)
+				request := httptest.NewRequest(http.MethodPost, "/codes", nil)
 				request.RemoteAddr = peer
 				request.Header.Set("X-Forwarded-For", publicIP)
 				recorder := httptest.NewRecorder()
 				engine.ServeHTTP(recorder, request)
-				if body := recorder.Body.String(); body != "Hello, VPN user" {
-					t.Errorf("from %s answered %q, want the VPN visitor's page", peer, body)
+				if body := recorder.Body.String(); body != "captcha" {
+					t.Errorf("from %s answered %q, want the VPN visitor asked for a CAPTCHA", peer, body)
 				}
 				if got := api.last(); got.path != "/"+want || got.auth != map[bool]string{true: "Bearer key"}[key != ""] {
 					t.Errorf("from %s asked %+v, want /%s with the key only when one is set", peer, got, want)
