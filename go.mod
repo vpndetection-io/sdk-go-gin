@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/gin-gonic/gin v1.11.0
-	github.com/vpndetection-io/sdk-go/v6 v6.2.2
+	github.com/vpndetection-io/sdk-go/v6 v6.2.3
 )
 
 require (
