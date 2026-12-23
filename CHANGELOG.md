@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.6 - 2026-12-23
+
+### Fixes
+
+- Require sdk-go v6.2.3: allowBots keeps public addresses only and knows 14 more crawlers; no zone in the log ([`9d3e9ee`](https://github.com/vpndetection-io/sdk-go-gin/commit/9d3e9eeb67608896456db29d5c8ad84e38583b9b))
+- DefaultIPSelector: take the socket peer where gin's ClientIP is empty ([`0bd6217`](https://github.com/vpndetection-io/sdk-go-gin/commit/0bd6217ef730b717416e773adb0a7533e8c725cc))
+
 ## 3.0.5 - 2026-12-22
 
 ### Fixes
