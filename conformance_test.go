@@ -290,12 +290,12 @@ func TestCorpusASpentQuotaIsAFailedLookupLoggedOnce(t *testing.T) {
 	}
 }
 
-// Only a quota_exceeded writes that line: a server error, a refused key and a
-// rate limit that asks for a wait fail open the same way and say nothing.
+// Only a quota_exceeded or a refused key writes at error level: a server error
+// and a rate limit that asks for a wait fail open the same way and write nothing
+// there.
 func TestAFailedLookupThatIsNotAQuotaLogsNoError(t *testing.T) {
 	for name, fail := range map[string]func(api *fakeAPI){
 		"a server error": func(api *fakeAPI) { api.status = http.StatusInternalServerError },
-		"a refused key":  func(api *fakeAPI) { api.status = http.StatusUnauthorized },
 		"a rate limit": func(api *fakeAPI) {
 			api.status, api.retryAfter = http.StatusTooManyRequests, "30"
 		},
@@ -317,7 +317,7 @@ func TestAFailedLookupThatIsNotAQuotaLogsNoError(t *testing.T) {
 				}
 			}
 			if got := logs.seenAt(slog.LevelError); len(got) != 0 {
-				t.Errorf("logged %q at error level, want nothing: it is not a quota_exceeded", got)
+				t.Errorf("logged %q at error level, want nothing: it is neither a spent quota nor a refused key", got)
 			}
 		})
 	}

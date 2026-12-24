@@ -125,7 +125,7 @@ middleware.Conditions{{"vpn": middleware.BlockCondition{
 
 It can't say "unless": a `false` in a condition is skipped, and `{"is_vpn": false}` alone stops the program at startup, since it would refuse everyone. Write the exception in a handler, like the relay in `judge`.
 
-If your [plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin) leaves the field out, nobody ever matches. You get one warning about that, or an error on each request with `OnMissingField: middleware.MissingFieldError`. [Block conditions](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin#what-a-block-condition-can-say) have a section of their own.
+If your [plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin) leaves the field out, nobody ever matches. You get a warning that names it, once, or an error on each request with `OnMissingField: middleware.MissingFieldError`. [Block conditions](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin#what-a-block-condition-can-say) have a section of their own.
 
 For your own refusal, set `OnBlocked`, and abort:
 
@@ -147,7 +147,7 @@ It lets crawlers past and nobody else, so a condition on `is_hosting` still refu
 
 Whatever the reason, your handler runs. Tor gets in along with everybody else, since the condition has nothing to judge. `visitor.Result` is `nil` and `visitor.Err` says what went wrong. For a route where you'd rather refuse a visitor nobody could check, there is `FailClosed: true`.
 
-A used-up quota is the only failure the middleware writes to the log by itself, as an error, once a minute at most. A key that was revoked or a lookup that timed out leaves no trace. That's what the `slog.Warn` in `sendCode` is for, since without it the first sign would be the bill for the texts. If those lines say `unauthorized`, the key is wrong, and every visitor goes unchecked until you replace it.
+The middleware writes failures to the log by itself, each sort once a minute at most: a used-up quota or a refused key as an error, and a timeout, a network failure, a rate limit or a server error as a warning. The `slog.Warn` in `sendCode` records each visitor who got a code unchecked. If the log says `unauthorized` or `forbidden`, the key was refused, and every visitor goes unchecked until you fix it.
 
 ## How long the check takes
 
@@ -167,7 +167,7 @@ An address you haven't seen in the last hour costs one lookup, and the visitor w
 | `OnMissingField` | warns, fails or keeps quiet about a field your plan lacks | `middleware.MissingFieldWarn` |
 | `Timeout` | ends the wait for an answer | `2500 * time.Millisecond` |
 | `Retries` | tries again; it's an `*int`, so `new(1)` | `0` |
-| `Logger` | takes the warnings, as a `*slog.Logger` | `slog.Default()` |
+| `Logger` | takes the middleware's log lines, as a `*slog.Logger` | `slog.Default()` |
 | `BaseURL` | asks a stand-in for the API, in your tests | the API |
 
 The answers kept are those of the last 10,000 addresses. For more, pass a `Client` you built with a larger `vpndetection.WithCache`.
