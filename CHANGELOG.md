@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.7 - 2026-12-24
+
+### Features
+
+- Require sdk-go v6.3.0: failed lookups are logged, and a long User-Agent is cut ([`0f950d2`](https://github.com/vpndetection-io/sdk-go-gin/commit/0f950d227d424f63a507be5d3f40cbe4357b7f0b))
+
+### Fixes
+
+- Require Gin 1.12: check the address your proxy wrote, not the visitor's. Gin 1.12 also trusts the peer of a Unix socket whatever SetTrustedProxies says, so such a request is now looked up by its forwarded address ([`5939e36`](https://github.com/vpndetection-io/sdk-go-gin/commit/5939e36a12a1305ea35c67eed274966bbc38c1af))
+
 ## 3.0.6 - 2026-12-23
 
 ### Fixes
