@@ -114,9 +114,10 @@ func joinedHeader(c *gin.Context) func(string) string {
 }
 
 // gin reads no IPv6 zone, so ClientIP answers "" for a peer such as
-// fe80::1%eth0, and the connection's own text is read instead.
+// fe80::1%eth0, and the connection's own text is read instead. On a Unix socket
+// with no forwarded address it answers "<nil>", which is no address either.
 func clientIP(c *gin.Context) string {
-	if ip := c.ClientIP(); ip != "" {
+	if ip := c.ClientIP(); ip != "" && ip != "<nil>" {
 		return ip
 	}
 	return c.RemoteIP()
@@ -129,7 +130,8 @@ func clientIP(c *gin.Context) string {
 // TrustedProxies is ALL addresses - so out of the box c.ClientIP returns the
 // left-most forwarded entry, which is whatever the caller sent. Set
 // engine.SetTrustedProxies to the proxies actually in front of you, or pick
-// another selector.
+// another selector. On a Unix socket gin trusts the peer whatever that setting
+// says.
 var DefaultIPSelector = selectors.Default
 
 // XFFIPSelector reads X-Forwarded-For directly, ignoring gin's trusted-proxy

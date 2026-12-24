@@ -11,7 +11,7 @@ Gin middleware that looks each visitor up for a VPN, Tor or a proxy, as long as 
 go get github.com/vpndetection-io/sdk-go-gin/v3
 ```
 
-It needs Go 1.26 and Gin 1.11, or newer. The code reads your API key from `VPNDETECTION_API_KEY`, and [a free one](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin) will do (no card).
+It needs Go 1.26 and Gin 1.12, or newer. The code reads your API key from `VPNDETECTION_API_KEY`, and [a free one](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin) will do (no card).
 
 Your app texts a login code to any phone number typed into it, and you pay for every text. Someone who gets a cut of every text to certain numbers can write a script that asks for codes to them, from a new address each time. This server refuses Tor, and puts a CAPTCHA in front of anyone on a VPN:
 
@@ -90,11 +90,12 @@ You get `403 Forbidden`. Until you say otherwise, Gin takes every address for a 
 | --- | --- |
 | nothing | `router.SetTrustedProxies(nil)` |
 | nginx on this machine, with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` | `router.SetTrustedProxies([]string{"127.0.0.1", "::1"})` |
-| a load balancer | the same, with the addresses it connects from, such as `10.0.0.0/8` |
+| a load balancer, HAProxy included | the same, with the addresses it connects from, such as `10.0.0.0/8` |
+| a proxy on a Unix socket | `router.SetTrustedProxies(nil)`; Gin trusts the socket's peer whatever you set, and takes the entry it wrote |
 | Cloudflare, and no way round it | `router.TrustedPlatform = gin.PlatformCloudflare` |
-| HAProxy, a Unix socket, or a proxy with an address like `fe80::1%eth0` | `IPSelector: vpndetectiongin.XFFIPSelector(1)` in the options |
+| a proxy with an address like `fe80::1%eth0` | `IPSelector: vpndetectiongin.XFFIPSelector(1)` in the options |
 
-The last row is for proxies that Gin misreads. HAProxy, for one, writes its own `X-Forwarded-For` line under the visitor's, and Gin 1.11 reads the first line alone. (Gin 1.12 reads them all.) `XFFIPSelector(1)` takes the entry your nearest proxy wrote, whichever Gin you have. It doesn't look at who is connecting, and neither does `TrustedPlatform`, so with either of them, close the port to everyone but the proxy. The address that was looked up is `visitor.IP`.
+The last row is for a proxy that Gin misreads, since it can't read an address with a zone. `XFFIPSelector(1)` takes the entry your nearest proxy wrote. It doesn't look at who is connecting, and neither does `TrustedPlatform`, so with either of them, close the port to everyone but the proxy. The address that was looked up is `visitor.IP`.
 
 If the log says `resolved the client address as 127.0.0.1`, or any other private address, on a live server, a proxy is still missing from the list, and nobody is being checked. [The visitor's address](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin) has the longer chains.
 
