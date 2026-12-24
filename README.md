@@ -90,12 +90,12 @@ You get `403 Forbidden`. Until you say otherwise, Gin takes every address for a 
 | --- | --- |
 | nothing | `router.SetTrustedProxies(nil)` |
 | nginx on this machine, with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` | `router.SetTrustedProxies([]string{"127.0.0.1", "::1"})` |
-| a load balancer, HAProxy included | the same, with the addresses it connects from, such as `10.0.0.0/8` |
-| a proxy on a Unix socket | `router.SetTrustedProxies(nil)`; Gin trusts the socket's peer whatever you set, and takes the entry it wrote |
+| a load balancer that adds the visitor to `X-Forwarded-For` (HAProxy does with `option forwardfor`) | the same, with the addresses it connects from, such as `10.0.0.0/8` |
+| a proxy on a Unix socket, with the same `proxy_set_header` line or its like | `router.SetTrustedProxies(nil)`; Gin trusts the socket's peer whatever you set, and takes the entry it wrote |
 | Cloudflare, and no way round it | `router.TrustedPlatform = gin.PlatformCloudflare` |
 | a proxy with an address like `fe80::1%eth0` | `IPSelector: vpndetectiongin.XFFIPSelector(1)` in the options |
 
-The last row is for a proxy that Gin misreads, since it can't read an address with a zone. `XFFIPSelector(1)` takes the entry your nearest proxy wrote. It doesn't look at who is connecting, and neither does `TrustedPlatform`, so with either of them, close the port to everyone but the proxy. The address that was looked up is `visitor.IP`.
+A proxy you trust has to write that header itself. One that passes it on as it came lets the visitor name the address. The last row is for a proxy that Gin misreads, since it can't read an address with a zone. `XFFIPSelector(1)` takes the entry your nearest proxy wrote. It doesn't look at who is connecting, and neither does `TrustedPlatform`, so with either of them, close the port to everyone but the proxy. The address that was looked up is `visitor.IP`.
 
 If the log says `resolved the client address as 127.0.0.1`, or any other private address, on a live server, a proxy is still missing from the list, and nobody is being checked. [The visitor's address](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-go-gin) has the longer chains.
 
