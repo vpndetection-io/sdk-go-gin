@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.10 - 2026-12-27
+
+### Fixes
+
+- Require sdk-go v6.5.1: a wrong base URL is logged, and the API key stays on its own origin ([`cddc21c`](https://github.com/vpndetection-io/sdk-go-gin/commit/cddc21ce26a368f9abc1e9622a4364243e6d7ec5))
+
 ## 3.0.9 - 2026-12-26
 
 ### Features
