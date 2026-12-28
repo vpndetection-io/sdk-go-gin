@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.1.2 are described by their release commits.
 
+## 3.0.11 - 2026-12-28
+
+### Features
+
+- Require sdk-go v6.6.0: block on how a proxy matched, and keep the key out of printed options ([`77be7e8`](https://github.com/vpndetection-io/sdk-go-gin/commit/77be7e85a5bf8c048cfd38a5e82916e46d59e158))
+
 ## 3.0.10 - 2026-12-27
 
 ### Fixes
